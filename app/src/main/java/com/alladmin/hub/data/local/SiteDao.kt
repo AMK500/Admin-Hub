@@ -38,8 +38,8 @@ interface SiteDao {
     @Query("UPDATE sites SET lastOpenedAt = :timestamp WHERE id = :id")
     suspend fun updateLastOpened(id: Long, timestamp: Long)
 
-    @Query("UPDATE sites SET faviconPath = :faviconPath WHERE id = :id")
-    suspend fun updateFavicon(id: Long, faviconPath: String?)
+    @Query("UPDATE sites SET faviconPath = :faviconPath, isCustomIcon = :isCustomIcon WHERE id = :id")
+    suspend fun updateFavicon(id: Long, faviconPath: String?, isCustomIcon: Boolean = false)
 
     @Query("UPDATE sites SET name = :name WHERE id = :id AND isCustomName = 0")
     suspend fun updateAutoName(id: Long, name: String)

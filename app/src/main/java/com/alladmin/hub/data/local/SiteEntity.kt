@@ -15,6 +15,7 @@ data class SiteEntity(
     val autoAppendAdmin: Boolean = true,
     val category: String = "",
     val faviconPath: String? = null,
+    val isCustomIcon: Boolean = false,
     val isFavorite: Boolean = false,
     val openExternally: Boolean? = null, // null = follow global setting
     val savedUsername: String = "",

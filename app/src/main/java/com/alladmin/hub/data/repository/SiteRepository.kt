@@ -1,11 +1,15 @@
 package com.alladmin.hub.data.repository
 
 import android.content.Context
+import android.net.Uri
+import android.webkit.MimeTypeMap
 import com.alladmin.hub.data.local.SiteDao
 import com.alladmin.hub.data.local.SiteEntity
 import com.alladmin.hub.data.remote.SiteMetadataFetcher
 import com.alladmin.hub.domain.UrlNormalizer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -32,7 +36,9 @@ class SiteRepository(
         autoAppendAdmin: Boolean,
         openExternally: Boolean?,
         savedUsername: String = "",
-        savedPassword: String = ""
+        savedPassword: String = "",
+        customIconUri: Uri? = null,
+        removeCustomIcon: Boolean = false
     ): SiteEntity {
         val normalizedUrl = UrlNormalizer.normalize(rawUrl, autoAppendAdmin)
         val trimmedName = customName.trim()
@@ -40,7 +46,12 @@ class SiteRepository(
         val initialName = if (isCustom) trimmedName else UrlNormalizer.defaultNameFromUrl(normalizedUrl)
 
         val existing = id?.let { siteDao.getSiteById(it) }
-        val entity = if (existing != null) {
+        val keepCustomIcon = when {
+            customIconUri != null -> true
+            removeCustomIcon -> false
+            else -> existing?.isCustomIcon ?: false
+        }
+        val baseEntity = if (existing != null) {
             existing.copy(
                 name = initialName,
                 isCustomName = isCustom,
@@ -49,7 +60,9 @@ class SiteRepository(
                 category = category.trim(),
                 openExternally = openExternally,
                 savedUsername = savedUsername.trim(),
-                savedPassword = savedPassword
+                savedPassword = savedPassword,
+                isCustomIcon = keepCustomIcon,
+                faviconPath = if (removeCustomIcon) null else existing.faviconPath
             )
         } else {
             SiteEntity(
@@ -60,24 +73,57 @@ class SiteRepository(
                 category = category.trim(),
                 openExternally = openExternally,
                 savedUsername = savedUsername.trim(),
-                savedPassword = savedPassword
+                savedPassword = savedPassword,
+                isCustomIcon = keepCustomIcon
             )
         }
 
         val finalId = if (existing != null) {
-            siteDao.updateSite(entity)
-            entity.id
+            siteDao.updateSite(baseEntity)
+            baseEntity.id
         } else {
-            siteDao.insertSite(entity)
+            siteDao.insertSite(baseEntity)
         }
 
-        return entity.copy(id = finalId)
+        var resultEntity = baseEntity.copy(id = finalId)
+
+        if (removeCustomIcon) {
+            existing?.faviconPath?.let { path -> runCatching { File(path).delete() } }
+            siteDao.updateFavicon(finalId, null, isCustomIcon = false)
+            resultEntity = resultEntity.copy(faviconPath = null, isCustomIcon = false)
+        }
+
+        if (customIconUri != null) {
+            val savedPath = copyIconFromUri(finalId, customIconUri)
+            if (savedPath != null) {
+                siteDao.updateFavicon(finalId, savedPath, isCustomIcon = true)
+                resultEntity = resultEntity.copy(faviconPath = savedPath, isCustomIcon = true)
+            }
+        }
+
+        return resultEntity
     }
 
-    suspend fun refreshMetadata(site: SiteEntity) {
+    private suspend fun copyIconFromUri(siteId: Long, uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.filesDir, "favicons").apply { mkdirs() }
+            val mimeType = context.contentResolver.getType(uri).orEmpty()
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+                ?.takeIf { it.isNotBlank() }
+                ?: "png"
+            dir.listFiles { f -> f.name.startsWith("site_${siteId}_") }?.forEach { it.delete() }
+            val target = File(dir, "site_${siteId}_custom_${System.currentTimeMillis()}.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: return@runCatching null
+            target.takeIf { it.exists() && it.length() > 0 }?.absolutePath
+        }.getOrNull()
+    }
+
+    suspend fun refreshMetadata(site: SiteEntity, forceIconRefresh: Boolean = false) {
         val metadata = metadataFetcher.fetch(site.url, site.id)
-        if (!metadata.faviconPath.isNullOrBlank()) {
-            siteDao.updateFavicon(site.id, metadata.faviconPath)
+        if ((!site.isCustomIcon || forceIconRefresh) && !metadata.faviconPath.isNullOrBlank()) {
+            siteDao.updateFavicon(site.id, metadata.faviconPath, isCustomIcon = false)
         }
         if (!site.isCustomName && !metadata.title.isNullOrBlank()) {
             siteDao.updateAutoName(site.id, metadata.title)

@@ -1,21 +1,29 @@
 package com.alladmin.hub.ui.editor
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
@@ -36,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,14 +54,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.alladmin.hub.data.local.SiteEntity
 import com.alladmin.hub.domain.UrlNormalizer
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +79,9 @@ fun SiteEditorSheet(
         autoAppendAdmin: Boolean,
         openExternally: Boolean?,
         savedUsername: String,
-        savedPassword: String
+        savedPassword: String,
+        customIconUri: Uri?,
+        removeCustomIcon: Boolean
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -82,7 +96,18 @@ fun SiteEditorSheet(
     var usernameInput by remember(editingSite) { mutableStateOf(editingSite?.savedUsername.orEmpty()) }
     var passwordInput by remember(editingSite) { mutableStateOf(editingSite?.savedPassword.orEmpty()) }
     var showPassword by remember { mutableStateOf(false) }
+    var pickedIconUri by remember(editingSite) { mutableStateOf<Uri?>(null) }
+    var removeCustomIcon by remember(editingSite) { mutableStateOf(false) }
     var urlError by remember { mutableStateOf<String?>(null) }
+
+    val iconPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            pickedIconUri = uri
+            removeCustomIcon = false
+        }
+    }
 
     val previewUrl = remember(urlInput, autoAdmin) {
         if (urlInput.isBlank()) "" else UrlNormalizer.normalize(urlInput, autoAdmin)
@@ -112,7 +137,99 @@ fun SiteEditorSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Optional Custom Icon Picker from Device
+            val existingIconFile = remember(editingSite, removeCustomIcon) {
+                if (removeCustomIcon) null
+                else editingSite?.faviconPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
+            }
+            val hasCustomSelection = pickedIconUri != null ||
+                (editingSite?.isCustomIcon == true && !removeCustomIcon)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .clickable { iconPickerLauncher.launch("image/*") }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        pickedIconUri != null -> {
+                            AsyncImage(
+                                model = pickedIconUri,
+                                contentDescription = "الأيقونة المختارة",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+                        existingIconFile != null -> {
+                            AsyncImage(
+                                model = existingIconFile,
+                                contentDescription = "الأيقونة الحالية",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+                        else -> {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "أيقونة مخصصة من الجهاز (اختياري)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (hasCustomSelection) {
+                            "اضغط لتغيير الصورة"
+                        } else {
+                            "اتركها فارغة لجلب أيقونة الموقع تلقائياً"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (hasCustomSelection) {
+                    TextButton(
+                        onClick = {
+                            pickedIconUri = null
+                            removeCustomIcon = true
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "إزالة",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text("تلقائي")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = urlInput,
@@ -284,7 +401,9 @@ fun SiteEditorSheet(
                             autoAdmin,
                             if (openExternally) true else null,
                             usernameInput,
-                            passwordInput
+                            passwordInput,
+                            pickedIconUri,
+                            removeCustomIcon
                         )
                     },
                     shape = RoundedCornerShape(14.dp),

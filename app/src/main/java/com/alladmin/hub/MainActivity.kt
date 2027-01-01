@@ -285,7 +285,7 @@ class MainActivity : FragmentActivity() {
                             SiteEditorSheet(
                                 editingSite = editingSite,
                                 onDismiss = { showEditor = false },
-                                onSave = { id, rawUrl, customName, category, autoAdmin, openExternally, savedUser, savedPass ->
+                                onSave = { id, rawUrl, customName, category, autoAdmin, openExternally, savedUser, savedPass, customIconUri, removeCustomIcon ->
                                     viewModel.saveSite(
                                         id = id,
                                         rawUrl = rawUrl,
@@ -294,7 +294,9 @@ class MainActivity : FragmentActivity() {
                                         autoAppendAdmin = autoAdmin,
                                         openExternally = openExternally,
                                         savedUsername = savedUser,
-                                        savedPassword = savedPass
+                                        savedPassword = savedPass,
+                                        customIconUri = customIconUri,
+                                        removeCustomIcon = removeCustomIcon
                                     )
                                     showEditor = false
                                 }
