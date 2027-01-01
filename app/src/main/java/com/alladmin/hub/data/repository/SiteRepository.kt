@@ -30,7 +30,9 @@ class SiteRepository(
         customName: String,
         category: String,
         autoAppendAdmin: Boolean,
-        openExternally: Boolean?
+        openExternally: Boolean?,
+        savedUsername: String = "",
+        savedPassword: String = ""
     ): SiteEntity {
         val normalizedUrl = UrlNormalizer.normalize(rawUrl, autoAppendAdmin)
         val trimmedName = customName.trim()
@@ -45,7 +47,9 @@ class SiteRepository(
                 url = normalizedUrl,
                 autoAppendAdmin = autoAppendAdmin,
                 category = category.trim(),
-                openExternally = openExternally
+                openExternally = openExternally,
+                savedUsername = savedUsername.trim(),
+                savedPassword = savedPassword
             )
         } else {
             SiteEntity(
@@ -54,7 +58,9 @@ class SiteRepository(
                 url = normalizedUrl,
                 autoAppendAdmin = autoAppendAdmin,
                 category = category.trim(),
-                openExternally = openExternally
+                openExternally = openExternally,
+                savedUsername = savedUsername.trim(),
+                savedPassword = savedPassword
             )
         }
 
@@ -84,6 +90,10 @@ class SiteRepository(
 
     suspend fun markOpened(siteId: Long) {
         siteDao.updateLastOpened(siteId, System.currentTimeMillis())
+    }
+
+    suspend fun saveCredentials(siteId: Long, username: String, password: String) {
+        siteDao.updateCredentials(siteId, username.trim(), password)
     }
 
     suspend fun deleteSite(site: SiteEntity) {

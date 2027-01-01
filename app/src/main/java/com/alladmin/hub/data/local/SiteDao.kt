@@ -43,4 +43,7 @@ interface SiteDao {
 
     @Query("UPDATE sites SET name = :name WHERE id = :id AND isCustomName = 0")
     suspend fun updateAutoName(id: Long, name: String)
+
+    @Query("UPDATE sites SET savedUsername = :username, savedPassword = :password WHERE id = :id")
+    suspend fun updateCredentials(id: Long, username: String, password: String)
 }

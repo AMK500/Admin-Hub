@@ -191,11 +191,18 @@ class MainActivity : FragmentActivity() {
                                 }
 
                                 composable("webview") {
-                                    val site = activeWebSite
+                                    val site = activeWebSite?.let { current ->
+                                        allSites.firstOrNull { it.id == current.id } ?: current
+                                    }
                                     if (site != null) {
                                         AdminWebViewScreen(
                                             siteName = site.name,
                                             initialUrl = site.url,
+                                            savedUsername = site.savedUsername,
+                                            savedPassword = site.savedPassword,
+                                            onSaveCredentials = { user, pass ->
+                                                viewModel.saveCredentials(site.id, user, pass)
+                                            },
                                             onClose = { navController.popBackStack() },
                                             onOpenExternal = { url -> openUrlExternally(url) }
                                         )
@@ -233,14 +240,16 @@ class MainActivity : FragmentActivity() {
                             SiteEditorSheet(
                                 editingSite = editingSite,
                                 onDismiss = { showEditor = false },
-                                onSave = { id, rawUrl, customName, category, autoAdmin, openExternally ->
+                                onSave = { id, rawUrl, customName, category, autoAdmin, openExternally, savedUser, savedPass ->
                                     viewModel.saveSite(
                                         id = id,
                                         rawUrl = rawUrl,
                                         customName = customName,
                                         category = category,
                                         autoAppendAdmin = autoAdmin,
-                                        openExternally = openExternally
+                                        openExternally = openExternally,
+                                        savedUsername = savedUser,
+                                        savedPassword = savedPass
                                     )
                                     showEditor = false
                                 }

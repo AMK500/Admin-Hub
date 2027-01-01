@@ -119,7 +119,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         customName: String,
         category: String,
         autoAppendAdmin: Boolean,
-        openExternally: Boolean?
+        openExternally: Boolean?,
+        savedUsername: String = "",
+        savedPassword: String = ""
     ) {
         viewModelScope.launch {
             val saved = siteRepository.saveSite(
@@ -128,11 +130,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 customName = customName,
                 category = category,
                 autoAppendAdmin = autoAppendAdmin,
-                openExternally = openExternally
+                openExternally = openExternally,
+                savedUsername = savedUsername,
+                savedPassword = savedPassword
             )
             _statusMessage.value = if (id == null) "تمت إضافة الموقع بنجاح" else "تم حفظ التعديلات"
             // Fetch Favicon and auto-title asynchronously so UI feels instant
             launch { siteRepository.refreshMetadata(saved) }
+        }
+    }
+
+    fun saveCredentials(siteId: Long, username: String, password: String) {
+        viewModelScope.launch {
+            siteRepository.saveCredentials(siteId, username, password)
+            _statusMessage.value = "تم حفظ كلمة المرور لهذا الموقع"
         }
     }
 

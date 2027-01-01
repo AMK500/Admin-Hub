@@ -17,13 +17,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alladmin.hub.data.local.SiteEntity
@@ -58,7 +65,9 @@ fun SiteEditorSheet(
         customName: String,
         category: String,
         autoAppendAdmin: Boolean,
-        openExternally: Boolean?
+        openExternally: Boolean?,
+        savedUsername: String,
+        savedPassword: String
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -70,6 +79,9 @@ fun SiteEditorSheet(
     var categoryInput by remember(editingSite) { mutableStateOf(editingSite?.category.orEmpty()) }
     var autoAdmin by remember(editingSite) { mutableStateOf(editingSite?.autoAppendAdmin ?: true) }
     var openExternally by remember(editingSite) { mutableStateOf(editingSite?.openExternally == true) }
+    var usernameInput by remember(editingSite) { mutableStateOf(editingSite?.savedUsername.orEmpty()) }
+    var passwordInput by remember(editingSite) { mutableStateOf(editingSite?.savedPassword.orEmpty()) }
+    var showPassword by remember { mutableStateOf(false) }
     var urlError by remember { mutableStateOf<String?>(null) }
 
     val previewUrl = remember(urlInput, autoAdmin) {
@@ -185,6 +197,47 @@ fun SiteEditorSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            Text(
+                text = "بيانات تسجيل الدخول (تُحفظ محلياً وتُملأ تلقائياً)",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = usernameInput,
+                onValueChange = { usernameInput = it },
+                label = { Text("اسم المستخدم / الإيميل (اختياري)") },
+                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = passwordInput,
+                onValueChange = { passwordInput = it },
+                label = { Text("كلمة المرور (اختياري)") },
+                leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (showPassword) "إخفاء" else "إظهار"
+                        )
+                    }
+                },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             SettingToggleRow(
                 title = "إضافة /admin تلقائياً",
                 subtitle = "أطفئها فقط إذا كان المسار مختلفاً مثل /wp-admin",
@@ -229,7 +282,9 @@ fun SiteEditorSheet(
                             nameInput,
                             categoryInput,
                             autoAdmin,
-                            if (openExternally) true else null
+                            if (openExternally) true else null,
+                            usernameInput,
+                            passwordInput
                         )
                     },
                     shape = RoundedCornerShape(14.dp),

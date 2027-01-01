@@ -17,6 +17,8 @@ data class SiteEntity(
     val faviconPath: String? = null,
     val isFavorite: Boolean = false,
     val openExternally: Boolean? = null, // null = follow global setting
+    val savedUsername: String = "",
+    val savedPassword: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val lastOpenedAt: Long = 0L
 )
