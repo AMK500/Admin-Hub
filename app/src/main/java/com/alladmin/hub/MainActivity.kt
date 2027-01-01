@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +48,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -63,6 +67,7 @@ import com.alladmin.hub.worker.UpdateCheckWorker
 class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private var isBiometricPromptShowing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,11 +89,55 @@ class MainActivity : FragmentActivity() {
             val downloadState by viewModel.downloadState.collectAsState()
             val statusMessage by viewModel.statusMessage.collectAsState()
 
-            var isUnlocked by remember { mutableStateOf(!prefs.biometricLockEnabled) }
+            var isUnlocked by remember { mutableStateOf(false) }
+            var prefsLoaded by remember { mutableStateOf(false) }
+            var lockInitialized by remember { mutableStateOf(false) }
             var activeWebSite by remember { mutableStateOf<SiteEntity?>(null) }
             var showEditor by remember { mutableStateOf(false) }
             var editingSite by remember { mutableStateOf<SiteEntity?>(null) }
             val snackbarHostState = remember { SnackbarHostState() }
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            // Read persisted preferences directly from DataStore so we never flash unlocked on cold start
+            LaunchedEffect(Unit) {
+                val loadedPrefs = viewModel.getSavedPreferences()
+                lockInitialized = true
+                isUnlocked = !loadedPrefs.biometricLockEnabled
+                prefsLoaded = true
+                if (loadedPrefs.biometricLockEnabled) {
+                    promptBiometric(onSuccess = { isUnlocked = true })
+                }
+            }
+
+            // If user turns off biometric lock in Settings, ensure app stays unlocked
+            LaunchedEffect(prefs.biometricLockEnabled) {
+                if (lockInitialized && !prefs.biometricLockEnabled) {
+                    isUnlocked = true
+                }
+            }
+
+            // Re-lock whenever the user leaves the app (Home / Recent Apps / Screen Off)
+            // and automatically prompt biometric when they return.
+            DisposableEffect(lifecycleOwner, prefs.biometricLockEnabled) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (!prefs.biometricLockEnabled) return@LifecycleEventObserver
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            if (!isBiometricPromptShowing) {
+                                isUnlocked = false
+                            }
+                        }
+                        Lifecycle.Event.ON_RESUME -> {
+                            if (prefsLoaded && !isUnlocked && !isBiometricPromptShowing) {
+                                promptBiometric(onSuccess = { isUnlocked = true })
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             // Request notification permission on Android 13+
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -104,15 +153,6 @@ class MainActivity : FragmentActivity() {
                     if (!granted) {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                }
-            }
-
-            // Show biometric prompt automatically when lock is enabled
-            LaunchedEffect(prefs.biometricLockEnabled) {
-                if (!prefs.biometricLockEnabled) {
-                    isUnlocked = true
-                } else if (!isUnlocked) {
-                    promptBiometric(onSuccess = { isUnlocked = true })
                 }
             }
 
@@ -133,7 +173,12 @@ class MainActivity : FragmentActivity() {
 
             AdminHubTheme(darkTheme = prefs.darkThemeEnabled) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    if (!isUnlocked) {
+                    if (!prefsLoaded) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {}
+                    } else if (!isUnlocked) {
                         LockScreen(onUnlockClick = { promptBiometric { isUnlocked = true } })
                     } else {
                         val navController = rememberNavController()
@@ -271,12 +316,37 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun promptBiometric(onSuccess: () -> Unit) {
+        if (isBiometricPromptShowing) return
         val biometricManager = BiometricManager.from(this)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if (biometricManager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            onSuccess()
-            return
+
+        val promptInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            if (biometricManager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+                onSuccess()
+                return
+            }
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("فتح AdminHub")
+                .setSubtitle("تحقق من هويتك بالبصمة أو رمز الجهاز")
+                .setAllowedAuthenticators(authenticators)
+                .build()
+        } else {
+            val canStrong = biometricManager.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+            ) == BiometricManager.BIOMETRIC_SUCCESS
+            if (!canStrong) {
+                onSuccess()
+                return
+            }
+            @Suppress("DEPRECATION")
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("فتح AdminHub")
+                .setSubtitle("تحقق من هويتك بالبصمة أو رمز الجهاز")
+                .setDeviceCredentialAllowed(true)
+                .build()
         }
 
         val executor = ContextCompat.getMainExecutor(this)
@@ -286,16 +356,26 @@ class MainActivity : FragmentActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
+                    isBiometricPromptShowing = false
                     onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    isBiometricPromptShowing = false
+                }
+
+                override fun onAuthenticationFailed() {
+                    super.onAuthenticationFailed()
                 }
             }
         )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("فتح AdminHub")
-            .setSubtitle("تحقق من هويتك للوصول إلى لوحات التحكم")
-            .setAllowedAuthenticators(authenticators)
-            .build()
-        prompt.authenticate(info)
+        isBiometricPromptShowing = true
+        runCatching {
+            prompt.authenticate(promptInfo)
+        }.onFailure {
+            isBiometricPromptShowing = false
+        }
     }
 }
 

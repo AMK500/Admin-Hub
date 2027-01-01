@@ -41,6 +41,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val preferences: StateFlow<UserPreferences> = prefsStore.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
 
+    suspend fun getSavedPreferences(): UserPreferences = prefsStore.preferences.first()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
