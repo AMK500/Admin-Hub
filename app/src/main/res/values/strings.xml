@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">AdminHub</string>
+    <string name="update_channel_name">تحديثات التطبيق</string>
+    <string name="update_channel_desc">إشعارات فورية عند توفر إصدار جديد من AdminHub على GitHub</string>
+</resources>
