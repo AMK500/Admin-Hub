@@ -82,6 +82,9 @@ class MainActivity : FragmentActivity() {
             val prefs by viewModel.preferences.collectAsState()
             val allSites by viewModel.allSites.collectAsState()
             val filteredSites by viewModel.filteredSites.collectAsState()
+            val selectedTab by viewModel.selectedTab.collectAsState()
+            val adminCount by viewModel.adminCount.collectAsState()
+            val websiteCount by viewModel.websiteCount.collectAsState()
             val categories by viewModel.categories.collectAsState()
             val searchQuery by viewModel.searchQuery.collectAsState()
             val selectedFilter by viewModel.selectedFilter.collectAsState()
@@ -199,12 +202,15 @@ class MainActivity : FragmentActivity() {
                                 composable("home") {
                                     HomeScreen(
                                         sites = filteredSites,
-                                        totalSiteCount = allSites.size,
+                                        selectedTab = selectedTab,
+                                        adminCount = adminCount,
+                                        websiteCount = websiteCount,
                                         categories = categories,
                                         searchQuery = searchQuery,
                                         selectedFilter = selectedFilter,
                                         isGridView = prefs.isGridView,
                                         hasUpdateAvailable = updateState is UpdateUiState.Available,
+                                        onTabSelect = viewModel::onSelectTab,
                                         onSearchChange = viewModel::onSearchQueryChange,
                                         onFilterSelect = viewModel::onSelectFilter,
                                         onToggleViewMode = viewModel::toggleViewMode,
@@ -284,8 +290,9 @@ class MainActivity : FragmentActivity() {
                         if (showEditor) {
                             SiteEditorSheet(
                                 editingSite = editingSite,
+                                defaultEntryType = selectedTab,
                                 onDismiss = { showEditor = false },
-                                onSave = { id, rawUrl, customName, category, autoAdmin, openExternally, savedUser, savedPass, customIconUri, removeCustomIcon ->
+                                onSave = { id, rawUrl, customName, category, autoAdmin, openExternally, savedUser, savedPass, customIconUri, removeCustomIcon, entryType ->
                                     viewModel.saveSite(
                                         id = id,
                                         rawUrl = rawUrl,
@@ -296,7 +303,8 @@ class MainActivity : FragmentActivity() {
                                         savedUsername = savedUser,
                                         savedPassword = savedPass,
                                         customIconUri = customIconUri,
-                                        removeCustomIcon = removeCustomIcon
+                                        removeCustomIcon = removeCustomIcon,
+                                        entryType = entryType
                                     )
                                     showEditor = false
                                 }

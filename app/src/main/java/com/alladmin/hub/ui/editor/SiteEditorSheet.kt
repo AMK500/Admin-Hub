@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -70,6 +71,7 @@ import java.io.File
 @Composable
 fun SiteEditorSheet(
     editingSite: SiteEntity?,
+    defaultEntryType: String = SiteEntity.TYPE_ADMIN,
     onDismiss: () -> Unit,
     onSave: (
         id: Long?,
@@ -81,17 +83,25 @@ fun SiteEditorSheet(
         savedUsername: String,
         savedPassword: String,
         customIconUri: Uri?,
-        removeCustomIcon: Boolean
+        removeCustomIcon: Boolean,
+        entryType: String
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    var entryType by remember(editingSite, defaultEntryType) {
+        mutableStateOf(editingSite?.entryType ?: defaultEntryType)
+    }
     var urlInput by remember(editingSite) { mutableStateOf(editingSite?.url.orEmpty()) }
     var nameInput by remember(editingSite) {
         mutableStateOf(if (editingSite?.isCustomName == true) editingSite.name else "")
     }
     var categoryInput by remember(editingSite) { mutableStateOf(editingSite?.category.orEmpty()) }
-    var autoAdmin by remember(editingSite) { mutableStateOf(editingSite?.autoAppendAdmin ?: true) }
+    var autoAdmin by remember(editingSite, defaultEntryType) {
+        mutableStateOf(
+            editingSite?.autoAppendAdmin ?: (defaultEntryType == SiteEntity.TYPE_ADMIN)
+        )
+    }
     var openExternally by remember(editingSite) { mutableStateOf(editingSite?.openExternally == true) }
     var usernameInput by remember(editingSite) { mutableStateOf(editingSite?.savedUsername.orEmpty()) }
     var passwordInput by remember(editingSite) { mutableStateOf(editingSite?.savedPassword.orEmpty()) }
@@ -109,8 +119,9 @@ fun SiteEditorSheet(
         }
     }
 
-    val previewUrl = remember(urlInput, autoAdmin) {
-        if (urlInput.isBlank()) "" else UrlNormalizer.normalize(urlInput, autoAdmin)
+    val previewUrl = remember(urlInput, autoAdmin, entryType) {
+        val effectiveAuto = if (entryType == SiteEntity.TYPE_ADMIN) autoAdmin else false
+        if (urlInput.isBlank()) "" else UrlNormalizer.normalize(urlInput, effectiveAuto)
     }
 
     ModalBottomSheet(
@@ -126,16 +137,108 @@ fun SiteEditorSheet(
                 .padding(horizontal = 22.dp, vertical = 22.dp)
         ) {
             Text(
-                text = if (editingSite == null) "إضافة لوحة تحكم جديدة" else "تعديل الموقع",
+                text = when {
+                    editingSite != null -> "تعديل البيانات"
+                    entryType == SiteEntity.TYPE_ADMIN -> "إضافة صفحة أدمن جديدة"
+                    else -> "إضافة موقع جديد"
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "أضف رابط الموقع وسيتكفل التطبيق بإضافة /admin وسحب الأيقونة والاسم تلقائياً",
+                text = if (entryType == SiteEntity.TYPE_ADMIN) {
+                    "أضف رابط الموقع وسيتكفل التطبيق بإضافة /admin وسحب الأيقونة والاسم تلقائياً"
+                } else {
+                    "أضف رابط الموقع للدخول إليه مباشرة مع سحب الأيقونة والاسم تلقائياً"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Entry Type Switcher (Admin Page vs Regular Website)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val isAdminSelected = entryType == SiteEntity.TYPE_ADMIN
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isAdminSelected) MaterialTheme.colorScheme.primaryContainer
+                            else androidx.compose.ui.graphics.Color.Transparent
+                        )
+                        .border(
+                            if (isAdminSelected) 1.dp else 0.dp,
+                            if (isAdminSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else androidx.compose.ui.graphics.Color.Transparent,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            entryType = SiteEntity.TYPE_ADMIN
+                            autoAdmin = true
+                        }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = if (isAdminSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "صفحة أدمن",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isAdminSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (!isAdminSelected) MaterialTheme.colorScheme.primaryContainer
+                            else androidx.compose.ui.graphics.Color.Transparent
+                        )
+                        .border(
+                            if (!isAdminSelected) 1.dp else 0.dp,
+                            if (!isAdminSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else androidx.compose.ui.graphics.Color.Transparent,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            entryType = SiteEntity.TYPE_SITE
+                            autoAdmin = false
+                        }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = if (!isAdminSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "موقع",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (!isAdminSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -355,14 +458,16 @@ fun SiteEditorSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            SettingToggleRow(
-                title = "إضافة /admin تلقائياً",
-                subtitle = "أطفئها فقط إذا كان المسار مختلفاً مثل /wp-admin",
-                checked = autoAdmin,
-                onCheckedChange = { autoAdmin = it }
-            )
+            if (entryType == SiteEntity.TYPE_ADMIN) {
+                SettingToggleRow(
+                    title = "إضافة /admin تلقائياً",
+                    subtitle = "أطفئها فقط إذا كان المسار مختلفاً مثل /wp-admin",
+                    checked = autoAdmin,
+                    onCheckedChange = { autoAdmin = it }
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             SettingToggleRow(
                 title = "فتح في المتصفح الخارجي",
@@ -403,7 +508,8 @@ fun SiteEditorSheet(
                             usernameInput,
                             passwordInput,
                             pickedIconUri,
-                            removeCustomIcon
+                            removeCustomIcon,
+                            entryType
                         )
                     },
                     shape = RoundedCornerShape(14.dp),

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -81,12 +82,15 @@ import com.alladmin.hub.ui.components.FaviconBadge
 @Composable
 fun HomeScreen(
     sites: List<SiteEntity>,
-    totalSiteCount: Int,
+    selectedTab: String,
+    adminCount: Int,
+    websiteCount: Int,
     categories: List<String>,
     searchQuery: String,
     selectedFilter: String,
     isGridView: Boolean,
     hasUpdateAvailable: Boolean,
+    onTabSelect: (String) -> Unit,
     onSearchChange: (String) -> Unit,
     onFilterSelect: (String) -> Unit,
     onToggleViewMode: () -> Unit,
@@ -101,6 +105,9 @@ fun HomeScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
+    val isAdminTab = selectedTab == SiteEntity.TYPE_ADMIN
+    val currentTabCount = if (isAdminTab) adminCount else websiteCount
+    val totalSiteCount = adminCount + websiteCount
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -114,7 +121,12 @@ fun HomeScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(18.dp),
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("إضافة موقع", fontWeight = FontWeight.Bold) }
+                text = {
+                    Text(
+                        text = if (isAdminTab) "إضافة أدمن" else "إضافة موقع",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             )
         }
     ) { innerPadding ->
@@ -213,8 +225,41 @@ fun HomeScreen(
                 }
             }
 
+            // Luxury Dual-Tab Switcher: Admin Pages vs Websites
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SectionTabItem(
+                    label = "صفحات الأدمن",
+                    count = adminCount,
+                    icon = Icons.Rounded.Shield,
+                    selected = isAdminTab,
+                    onClick = { onTabSelect(SiteEntity.TYPE_ADMIN) },
+                    modifier = Modifier.weight(1f)
+                )
+                SectionTabItem(
+                    label = "المواقع",
+                    count = websiteCount,
+                    icon = Icons.Rounded.Language,
+                    selected = !isAdminTab,
+                    onClick = { onTabSelect(SiteEntity.TYPE_SITE) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
             // Search Bar
-            AnimatedVisibility(visible = totalSiteCount > 0) {
+            AnimatedVisibility(visible = currentTabCount > 0) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
@@ -248,7 +293,7 @@ fun HomeScreen(
             }
 
             // Category Filter Chips
-            AnimatedVisibility(visible = totalSiteCount > 0) {
+            AnimatedVisibility(visible = currentTabCount > 0) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -280,7 +325,8 @@ fun HomeScreen(
             // Sites Content or Empty State
             if (sites.isEmpty()) {
                 EmptySitesState(
-                    hasAnySites = totalSiteCount > 0,
+                    hasAnySites = currentTabCount > 0,
+                    isAdminTab = isAdminTab,
                     onAddClick = onAddClick
                 )
             } else if (isGridView) {
@@ -653,8 +699,71 @@ private fun SiteActionsMenu(
 }
 
 @Composable
+private fun SectionTabItem(
+    label: String,
+    count: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer
+                else androidx.compose.ui.graphics.Color.Transparent
+            )
+            .border(
+                width = if (selected) 1.dp else 0.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                else androidx.compose.ui.graphics.Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (count > 0) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptySitesState(
     hasAnySites: Boolean,
+    isAdminTab: Boolean,
     onAddClick: () -> Unit
 ) {
     Column(
@@ -677,7 +786,7 @@ private fun EmptySitesState(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Shield,
+                imageVector = if (isAdminTab) Icons.Rounded.Shield else Icons.Rounded.Language,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(38.dp)
@@ -685,17 +794,21 @@ private fun EmptySitesState(
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = if (hasAnySites) "لا توجد نتائج مطابقة" else "أضف أول لوحة تحكم",
+            text = when {
+                hasAnySites -> "لا توجد نتائج مطابقة"
+                isAdminTab -> "أضف أول صفحة أدمن"
+                else -> "أضف أول موقع"
+            },
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = if (hasAnySites) {
-                "جرّب تغيير كلمة البحث أو التصنيف المختار"
-            } else {
-                "أضف رابط أي موقع وسنضيف له /admin ونجلب أيقونة التاب واسم الموقع تلقائياً."
+            text = when {
+                hasAnySites -> "جرّب تغيير كلمة البحث أو التصنيف المختار"
+                isAdminTab -> "أضف رابط أي موقع وسنضيف له /admin ونجلب أيقونته واسمه تلقائياً."
+                else -> "أضف رابط أي موقع للدخول إليه مباشرة من داخل التطبيق مع حفظ أيقونته واسمه."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -710,7 +823,10 @@ private fun EmptySitesState(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("إضافة موقع الآن", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isAdminTab) "إضافة صفحة أدمن الآن" else "إضافة موقع الآن",
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

@@ -20,6 +20,12 @@ data class SiteEntity(
     val openExternally: Boolean? = null, // null = follow global setting
     val savedUsername: String = "",
     val savedPassword: String = "",
+    val entryType: String = TYPE_ADMIN,
     val createdAt: Long = System.currentTimeMillis(),
     val lastOpenedAt: Long = 0L
-)
+) {
+    companion object {
+        const val TYPE_ADMIN = "ADMIN"
+        const val TYPE_SITE = "SITE"
+    }
+}

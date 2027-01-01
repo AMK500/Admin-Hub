@@ -38,9 +38,11 @@ class SiteRepository(
         savedUsername: String = "",
         savedPassword: String = "",
         customIconUri: Uri? = null,
-        removeCustomIcon: Boolean = false
+        removeCustomIcon: Boolean = false,
+        entryType: String = SiteEntity.TYPE_ADMIN
     ): SiteEntity {
-        val normalizedUrl = UrlNormalizer.normalize(rawUrl, autoAppendAdmin)
+        val effectiveAutoAdmin = if (entryType == SiteEntity.TYPE_ADMIN) autoAppendAdmin else false
+        val normalizedUrl = UrlNormalizer.normalize(rawUrl, effectiveAutoAdmin)
         val trimmedName = customName.trim()
         val isCustom = trimmedName.isNotEmpty()
         val initialName = if (isCustom) trimmedName else UrlNormalizer.defaultNameFromUrl(normalizedUrl)
@@ -56,12 +58,13 @@ class SiteRepository(
                 name = initialName,
                 isCustomName = isCustom,
                 url = normalizedUrl,
-                autoAppendAdmin = autoAppendAdmin,
+                autoAppendAdmin = effectiveAutoAdmin,
                 category = category.trim(),
                 openExternally = openExternally,
                 savedUsername = savedUsername.trim(),
                 savedPassword = savedPassword,
                 isCustomIcon = keepCustomIcon,
+                entryType = entryType,
                 faviconPath = if (removeCustomIcon) null else existing.faviconPath
             )
         } else {
@@ -69,12 +72,13 @@ class SiteRepository(
                 name = initialName,
                 isCustomName = isCustom,
                 url = normalizedUrl,
-                autoAppendAdmin = autoAppendAdmin,
+                autoAppendAdmin = effectiveAutoAdmin,
                 category = category.trim(),
                 openExternally = openExternally,
                 savedUsername = savedUsername.trim(),
                 savedPassword = savedPassword,
-                isCustomIcon = keepCustomIcon
+                isCustomIcon = keepCustomIcon,
+                entryType = entryType
             )
         }
 

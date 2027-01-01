@@ -49,25 +49,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedFilter = MutableStateFlow(FILTER_ALL)
     val selectedFilter: StateFlow<String> = _selectedFilter.asStateFlow()
 
+    private val _selectedTab = MutableStateFlow(SiteEntity.TYPE_ADMIN)
+    val selectedTab: StateFlow<String> = _selectedTab.asStateFlow()
+
     val allSites: StateFlow<List<SiteEntity>> = siteRepository.observeSites()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val categories: StateFlow<List<String>> = allSites
-        .combine(_selectedFilter) { sites, _ ->
-            sites.map { it.category.trim() }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .sorted()
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val adminCount: StateFlow<Int> = combine(allSites, _selectedTab) { sites, _ ->
+        sites.count { it.entryType == SiteEntity.TYPE_ADMIN }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val websiteCount: StateFlow<Int> = combine(allSites, _selectedTab) { sites, _ ->
+        sites.count { it.entryType == SiteEntity.TYPE_SITE }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val categories: StateFlow<List<String>> = combine(allSites, _selectedTab) { sites, tab ->
+        sites.filter { it.entryType == tab }
+            .map { it.category.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredSites: StateFlow<List<SiteEntity>> = combine(
         allSites,
+        _selectedTab,
         _searchQuery,
         _selectedFilter
-    ) { sites, query, filter ->
+    ) { sites, tab, query, filter ->
         val trimmedQuery = query.trim().lowercase()
         sites.filter { site ->
+            val matchesTab = site.entryType == tab
             val matchesFilter = when (filter) {
                 FILTER_ALL -> true
                 FILTER_FAVORITES -> site.isFavorite
@@ -77,7 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 site.name.lowercase().contains(trimmedQuery) ||
                 site.url.lowercase().contains(trimmedQuery) ||
                 site.category.lowercase().contains(trimmedQuery)
-            matchesFilter && matchesQuery
+            matchesTab && matchesFilter && matchesQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -111,6 +123,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedFilter.value = filter
     }
 
+    fun onSelectTab(tab: String) {
+        _selectedTab.value = tab
+        _selectedFilter.value = FILTER_ALL
+    }
+
     fun clearStatusMessage() {
         _statusMessage.value = null
     }
@@ -125,7 +142,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         savedUsername: String = "",
         savedPassword: String = "",
         customIconUri: Uri? = null,
-        removeCustomIcon: Boolean = false
+        removeCustomIcon: Boolean = false,
+        entryType: String = _selectedTab.value
     ) {
         viewModelScope.launch {
             val saved = siteRepository.saveSite(
@@ -138,9 +156,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 savedUsername = savedUsername,
                 savedPassword = savedPassword,
                 customIconUri = customIconUri,
-                removeCustomIcon = removeCustomIcon
+                removeCustomIcon = removeCustomIcon,
+                entryType = entryType
             )
-            _statusMessage.value = if (id == null) "تمت إضافة الموقع بنجاح" else "تم حفظ التعديلات"
+            _statusMessage.value = if (id == null) {
+                if (entryType == SiteEntity.TYPE_ADMIN) "تمت إضافة صفحة الأدمن بنجاح" else "تمت إضافة الموقع بنجاح"
+            } else {
+                "تم حفظ التعديلات"
+            }
             // Fetch Favicon (unless user chose a custom icon) and auto-title asynchronously
             launch { siteRepository.refreshMetadata(saved, forceIconRefresh = false) }
         }
