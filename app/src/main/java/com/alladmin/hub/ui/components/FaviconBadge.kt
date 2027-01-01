@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +38,7 @@ fun FaviconBadge(
     domain: String,
     faviconPath: String?,
     size: Dp = 52.dp,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 14.dp,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -51,6 +50,37 @@ fun FaviconBadge(
         faviconPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
     }
 
+    if (iconFile != null) {
+        SubcomposeAsyncImage(
+            model = iconFile,
+            contentDescription = siteName,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+                .size(size)
+                .clip(shape),
+            error = {
+                MonogramFallback(siteName, palette, size, shape)
+            },
+            loading = {
+                MonogramFallback(siteName, palette, size, shape)
+            }
+        )
+    } else {
+        MonogramFallback(siteName, palette, size, shape, modifier)
+    }
+}
+
+@Composable
+private fun MonogramFallback(
+    siteName: String,
+    palette: Pair<Color, Color>,
+    size: Dp,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier
+) {
+    val letter = remember(siteName) {
+        siteName.trim().firstOrNull()?.uppercase() ?: "A"
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -70,37 +100,16 @@ fun FaviconBadge(
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (iconFile != null) {
-            SubcomposeAsyncImage(
-                model = iconFile,
-                contentDescription = siteName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .padding(size * 0.16f),
-                error = {
-                    MonogramText(siteName, palette.second, size)
-                },
-                loading = {
-                    MonogramText(siteName, palette.second, size)
-                }
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = letter,
+                color = palette.second,
+                fontSize = (size.value * 0.40f).sp,
+                fontWeight = FontWeight.Bold
             )
-        } else {
-            MonogramText(siteName, palette.second, size)
         }
     }
-}
-
-@Composable
-private fun MonogramText(siteName: String, tint: Color, size: Dp) {
-    val letter = remember(siteName) {
-        siteName.trim().firstOrNull()?.uppercase() ?: "A"
-    }
-    Text(
-        text = letter,
-        color = tint,
-        fontSize = (size.value * 0.40f).sp,
-        fontWeight = FontWeight.Bold
-    )
 }
