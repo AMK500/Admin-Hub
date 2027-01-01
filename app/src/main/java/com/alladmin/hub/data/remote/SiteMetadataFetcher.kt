@@ -56,6 +56,16 @@ class SiteMetadataFetcher(
         SiteMetadata(title = pageTitle, faviconPath = savedPath)
     }
 
+    suspend fun fetchTitleOnly(siteUrl: String): String? = withContext(Dispatchers.IO) {
+        val origin = UrlNormalizer.extractOrigin(siteUrl) ?: return@withContext null
+        for (target in listOf(siteUrl, origin).distinct()) {
+            val html = fetchText(target) ?: continue
+            val title = extractTitle(html)
+            if (!title.isNullOrBlank()) return@withContext title
+        }
+        null
+    }
+
     private fun fetchText(url: String): String? {
         return try {
             val request = Request.Builder()
@@ -206,7 +216,8 @@ class SiteMetadataFetcher(
     }
 
     private fun writeIconFile(dir: File, siteId: Long, ext: String, bytes: ByteArray): String {
-        dir.listFiles { f -> f.name.startsWith("site_${siteId}_") }?.forEach { it.delete() }
+        dir.listFiles { f -> f.name.startsWith("site_${siteId}_") && !f.name.contains("_custom_") }
+            ?.forEach { it.delete() }
         val targetFile = File(dir, "site_${siteId}_${System.currentTimeMillis()}.$ext")
         targetFile.writeBytes(bytes)
         return targetFile.absolutePath

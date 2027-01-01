@@ -125,8 +125,18 @@ class SiteRepository(
     }
 
     suspend fun refreshMetadata(site: SiteEntity, forceIconRefresh: Boolean = false) {
+        if (site.isCustomIcon && !forceIconRefresh) {
+            if (!site.isCustomName) {
+                val title = metadataFetcher.fetchTitleOnly(site.url)
+                if (!title.isNullOrBlank()) {
+                    siteDao.updateAutoName(site.id, title)
+                }
+            }
+            return
+        }
+
         val metadata = metadataFetcher.fetch(site.url, site.id)
-        if ((!site.isCustomIcon || forceIconRefresh) && !metadata.faviconPath.isNullOrBlank()) {
+        if (!metadata.faviconPath.isNullOrBlank()) {
             siteDao.updateFavicon(site.id, metadata.faviconPath, isCustomIcon = false)
         }
         if (!site.isCustomName && !metadata.title.isNullOrBlank()) {
