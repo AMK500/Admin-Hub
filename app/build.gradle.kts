@@ -27,9 +27,25 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"AMK500/Admin-Hub\"")
     }
 
+    signingConfigs {
+        create("release") {
+            val keystoreFile = file("release.jks")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "adminhub123"
+                keyAlias = System.getenv("KEY_ALIAS") ?: "adminhub"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: "adminhub123"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            val releaseKeystore = file("release.jks")
+            if (releaseKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
